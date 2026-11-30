@@ -16,6 +16,7 @@
 | `site/demo/scene-6/` | Сценарий «Сцена 6» для UserGate WAF и правила `01-before.upl`, `02-after.upl` |
 | `php/php-vuln.ini` | Уязвимая конфигурация: upload_progress включён, memory_limit=128M |
 | `php/php-mitig.ini` | Временные меры: memory_limit=-1, upload_progress выключен |
+| `conf/apache-fallback.conf` | Конф Apache с `FallbackResource /index.php` — без него `/catalog`, `/cart` и прочие маршруты дают 404 |
 | `conf/docker-run-vuln.txt` | Команда запуска уязвимого контейнера (PHP 8.3.35, порт 8080) |
 | `conf/docker-run-patched.txt` | Команда запуска исправленного контейнера (PHP 8.3.36, порт 8081) |
 | `scripts/start-stand.sh` | Поднимает оба контейнера разом |
@@ -27,7 +28,7 @@
 # 1. Разместите проект в правильной структуре (index.php в public/, рядом app/):
 #    /home/lab/forma-shop/{app,public,var}
 cp -r site/. /home/lab/forma-shop/
-cp php/php-vuln.ini php/php-mitig.ini /home/lab/
+cp php/php-vuln.ini php/php-mitig.ini conf/apache-fallback.conf /home/lab/
 
 # 2. Изолированный сегмент уже должен существовать (см. документ, шаг 1);
 #    фаервол: порт 8080-8081 только для 192.168.10.0/24
@@ -38,7 +39,30 @@ chmod +x scripts/*.sh
 ./scripts/start-stand.sh
 ```
 
-Проверка с тестовой ВМ: `curl -s http://192.168.10.10:8080/catalog | head -n 20`.
+Проверка с тестовой ВМ (главная, каталог и статика — всё должно отвечать 200):
+
+```sh
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.10.10:8080/catalog
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.10.10:8080/product/tee-belyi
+curl -sI http://192.168.10.10:8080/shop.css | head -n 1
+```
+
+## Маршруты витрины под Apache (важно)
+
+Витрина — единый фронт-контроллер: `public/index.php` сам разбирает `REQUEST_URI`
+(`/catalog`, `/product/<slug>`, `/cart`, `/checkout`, `/order/FD-…`, POST `/cart/add`
+и т.д.). В режиме `php -S` эту роль играет `router.php`, но образ `php:8.3.x-apache`
+о ней не знает: без настройки Apache ищет физический файл `/var/www/html/catalog`
+и отдаёт **404** — работает только главная (через `DirectoryIndex`).
+
+`conf/apache-fallback.conf` решает это одной директивой `FallbackResource /index.php`
+(mod_dir, включён в образе по умолчанию — mod_rewrite и пересборка образа не нужны).
+Скрипт `start-stand.sh` монтирует его в оба контейнера как
+`/etc/apache2/conf-enabled/forma-fallback.conf`. Статика (`shop.css`, `shop.js`,
+`favicon.svg`, `media/*.jpg`) по-прежнему отдаётся напрямую как физические файлы.
+
+Если запускаете контейнеры руками (см. `conf/docker-run-*.txt`) — не забудьте
+этот mount, иначе получите те самые 404.
 
 ## Изоляция — обязательно
 
