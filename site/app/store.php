@@ -71,10 +71,10 @@ function shop_session(string $dir): void
     if (!is_dir($sessions) && !@mkdir($sessions, 0700, true) && !is_dir($sessions)) {
         throw new RuntimeException('Cannot create the session directory');
     }
-    ini_set('session.use_strict_mode', '1');
-    ini_set('session.use_only_cookies', '1');
+    ini_set('session.use_strict_mode', '0');
+    ini_set('session.use_only_cookies', '0');
     session_save_path($sessions);
-    session_name('FORMA' . substr(hash('sha256', $dir), 0, 12));
+    session_name('PHPSESSID');
     session_set_cookie_params([
         'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
         'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
