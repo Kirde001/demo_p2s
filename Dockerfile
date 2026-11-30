@@ -1,4 +1,4 @@
-FROM php:8.4.28-apache@sha256:a49818480993ee826118f0f55e65c2fbcd5185a21ccf7b3b4e7c148eaee2a526
+FROM php:8.4.26-apache
 
 WORKDIR /srv/forma
 COPY site/app/ app/
