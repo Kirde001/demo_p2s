@@ -1,0 +1,42 @@
+name: forma-dnya-compare
+
+x-shop: &shop
+  image: forma-dnya-compare:2026-12-01
+  platform: linux/amd64
+  pull_policy: never
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  direct:
+    <<: *shop
+    build: .
+    ports:
+      - "${DIRECT_BIND_IP:-127.0.0.1}:${DIRECT_PORT:-8080}:80"
+    environment:
+      FORMA_DATA_DIR: /var/lib/forma-dnya/direct
+    volumes:
+      - direct-data:/var/lib/forma-dnya
+    networks: [direct-net]
+
+  protected:
+    <<: *shop
+    command: ["forma-apache", "-D", "FORMA_WAF_ORIGIN"]
+    ports:
+      - "${ORIGIN_BIND_IP:-127.0.0.1}:${ORIGIN_PORT:-8081}:80"
+    environment:
+      FORMA_DATA_DIR: /var/lib/forma-dnya/protected
+      WAF_SOURCE_IP: "${WAF_SOURCE_IP:-}"
+      WAF_SOURCE_IP_2: "${WAF_SOURCE_IP_2:-}"
+    volumes:
+      - protected-data:/var/lib/forma-dnya
+    networks: [protected-net]
+
+volumes:
+  direct-data:
+  protected-data:
+
+networks:
+  direct-net:
+  protected-net:

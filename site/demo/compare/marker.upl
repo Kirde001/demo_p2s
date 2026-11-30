@@ -1,0 +1,1 @@
+FORCE_DENY http.method = GET url.path = "/demo/check" qparam.mark = "WAF-DEMO-01" enabled(true) name("DEMO-CHECK") rule_log(true)
