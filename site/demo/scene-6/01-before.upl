@@ -1,0 +1,2 @@
+FORCE_DENY http.method = POST url.path = "/orders/confirm" request.header.Content-Type.re2 = "(?i)^application/x-www-form-urlencoded(;|$)" http.request.body.re2 = "(^|&)promo_code=[^&]*&([^&]*&)*promo_code=" enabled(true) name("FD-S6-Multiple-Promo") rule_log(true)
+FORCE_DENY http.method = POST url.path = "/orders/confirm" request.header.Content-Type.re2 = "(?i)^application/x-www-form-urlencoded(;|$)" http.request.body.re2 = "(^|&)promo_code=SELECT" enabled(true) name("FD-S6-Promo-Prefix") rule_log(true)

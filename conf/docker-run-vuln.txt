@@ -1,0 +1,12 @@
+# UYAZVIMAYA instantsiya: Apache + mod_php 8.3.35, port 8080
+# Struktura proekta «Forma dnya»: app/ + public/ + var/
+# index.php lezhit v public/ i podklyuchaet ../app/cherez dirname(__DIR__),
+# poetomu proekt montiruetsya dvumya tochkami (sm. uchebny dokument).
+docker run -d --name forma-vuln \
+  -p 192.168.10.10:8080:80 \
+  -v /home/lab/forma-shop/public:/var/www/html \
+  -v /home/lab/forma-shop/app:/var/www/app \
+  -v /home/lab/forma-shop/var:/var/forma-data \
+  -v /home/lab/php-vuln.ini:/usr/local/etc/php/php.ini \
+  -e FORMA_DATA_DIR=/var/forma-data \
+  php:8.3.35-apache

@@ -1,0 +1,9 @@
+# PATCHENNAYA instantsiya: PHP 8.3.36, port 8081 (finalnyi takt)
+docker run -d --name forma-patched \
+  -p 192.168.10.10:8081:80 \
+  -v /home/lab/forma-shop/public:/var/www/html \
+  -v /home/lab/forma-shop/app:/var/www/app \
+  -v /home/lab/forma-shop/var:/var/forma-data \
+  -v /home/lab/php-vuln.ini:/usr/local/etc/php/php.ini \
+  -e FORMA_DATA_DIR=/var/forma-data \
+  php:8.3.36-apache
