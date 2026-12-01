@@ -13,7 +13,7 @@ services:
     <<: *shop
     build: .
     ports:
-      - "${DIRECT_BIND_IP:-127.0.0.1}:${DIRECT_PORT:-8080}:80"
+      - "${DIRECT_BIND_IP:-0.0.0.0}:${DIRECT_PORT:-8080}:80"
     environment:
       FORMA_DATA_DIR: /var/lib/forma-dnya/direct
     volumes:
@@ -24,7 +24,7 @@ services:
     <<: *shop
     command: ["forma-apache", "-D", "FORMA_WAF_ORIGIN"]
     ports:
-      - "${ORIGIN_BIND_IP:-127.0.0.1}:${ORIGIN_PORT:-8081}:80"
+      - "${ORIGIN_BIND_IP:-0.0.0.0}:${ORIGIN_PORT:-8081}:80"
     environment:
       FORMA_DATA_DIR: /var/lib/forma-dnya/protected
       WAF_SOURCE_IP: "${WAF_SOURCE_IP:-}"
