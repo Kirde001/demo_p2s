@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Три команды для репетиции с прямой витриной и публикацией на VIP."""
+"""Три команды для репетиции на Kali с прямым доступом к серверу магазина."""
 
 import argparse
 import os
@@ -9,7 +9,6 @@ import sys
 
 
 STOP_SCENE = "rm -r ./"
-PREVIEW = "rm -r --preview /demo/catalog"
 SCRIPTS = Path(__file__).resolve().parent / "scripts"
 # Снимок DocumentRoot из образа витрины. Обе реплики работают и без сети.
 PUBLIC_FILES = "favicon.svg  fonts  index.php  media  router.php  shop.css  shop.js"
@@ -18,7 +17,7 @@ PUBLIC_FILES = "favicon.svg  fonts  index.php  media  router.php  shop.css  shop
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("-u", required=True, metavar="URL", help="Адрес для показа в строке запуска")
-    parser.add_argument("-c", dest="scene", required=True, choices=["id", "ls", STOP_SCENE, PREVIEW],
+    parser.add_argument("-c", dest="scene", required=True, choices=["id", "ls", STOP_SCENE],
                         help="Выберите одну из реплик сценария")
     args = parser.parse_args()
 
@@ -28,11 +27,10 @@ def main():
     if args.scene == "ls":
         print(PUBLIC_FILES)
         return 0
-    if args.scene == STOP_SCENE and os.environ.get("FORMA_ROUTE") == "direct":
-        print("Управление стендом по SSH: удаление контейнера direct.", flush=True)
-        return subprocess.run([sys.executable, str(SCRIPTS / "direct-container.py"), "remove"]).returncode
-    print(f"Сценарий репетиции     {args.scene}", flush=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "kali-show.py")]).returncode
+    if os.environ.get("FORMA_ROUTE") not in (None, "", "direct"):
+        parser.error("Текущий профиль не предназначен для удаления прямой витрины.")
+    print("Управление стендом по SSH: удаление контейнера direct.", flush=True)
+    return subprocess.run([sys.executable, str(SCRIPTS / "direct-container.py"), "remove"]).returncode
 
 
 if __name__ == "__main__":
