@@ -8,7 +8,6 @@ COPY docker/server.conf /etc/apache2/conf-enabled/zz-forma-server.conf
 COPY docker/storefront.ini /usr/local/etc/php/conf.d/zz-forma.ini
 COPY docker/forma-apache /usr/local/bin/forma-apache
 RUN chmod 0755 /usr/local/bin/forma-apache \
-    && ln -s php.ini-production /usr/local/etc/php/php.ini \
     && install -d -m 0700 -o www-data -g www-data /var/lib/forma-dnya \
     && php -r 'exit(in_array("sqlite", PDO::getAvailableDrivers(), true) ? 0 : 1);' \
     && apache2ctl configtest && apache2ctl -t -D FORMA_WAF_ORIGIN
