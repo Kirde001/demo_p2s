@@ -2,6 +2,9 @@
 declare(strict_types=1);
 
 const FD_COURIER_FEE = 450;
+const FD_PICKUP_ADDRESS = 'Санкт-Петербург, Лиговский проспект, 74';
+const FD_PICKUP_CITY_MAP = 'https://yandex.ru/maps/2/';
+const FD_PICKUP_BUILDING_MAP = FD_PICKUP_CITY_MAP . 'saint-petersburg/house/ligovskiy_prospekt_74/Z0kYdQJlTEcHQFtjfXVzc3xhYQ==/';
 const FD_PROMO_CODE = 'SELECTEL-20';
 const FD_PROMO_PERCENT = 20;
 

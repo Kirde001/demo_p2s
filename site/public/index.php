@@ -51,9 +51,20 @@ $view = [
 
 try {
     $dir = getenv('FORMA_DATA_DIR') ?: $root . '/var';
-    if (is_file($dir . '/maintenance')) {
-        header('Retry-After: 120');
-        shop_error(503, 'Магазин временно на обслуживании. Попробуйте зайти чуть позже.', $view);
+    $rehearsalTimer = $dir . '/rehearsal-until';
+    $rehearsalRemaining = is_file($rehearsalTimer) ? (int) filemtime($rehearsalTimer) - time() : 0;
+    if ($rehearsalRemaining > 0 || is_file($dir . '/maintenance')) {
+        header('Retry-After: ' . ($rehearsalRemaining > 0 ? $rehearsalRemaining : 120));
+        $message = $rehearsalRemaining > 0
+            ? 'Сейчас не получается открыть каталог и оформить заказ. Попробуйте ещё раз через минуту.'
+            : 'Магазин временно на обслуживании. Попробуйте зайти чуть позже.';
+        shop_error(503, $message, $view);
+    }
+    if ($path === '/delivery' && isset($_GET['path']) && in_array($method, ['GET', 'HEAD'], true)) {
+        if ($_GET['path'] !== FD_PICKUP_CITY_MAP) {
+            shop_error(400, 'Неизвестная ссылка на карту пункта самовывоза.', $view);
+        }
+        shop_redirect(FD_PICKUP_BUILDING_MAP);
     }
     if ($path === '/demo/check' && in_array($method, ['GET', 'HEAD'], true) && ($_GET['mark'] ?? '') === 'WAF-DEMO-01') {
         header('Content-Type: application/json; charset=utf-8');
