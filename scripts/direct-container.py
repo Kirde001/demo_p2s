@@ -2,6 +2,7 @@
 """Удалить или восстановить прямую витрину стенда через административный SSH."""
 
 import argparse
+import http.client
 import os
 from pathlib import PurePosixPath
 import re
@@ -11,6 +12,8 @@ import socket
 import struct
 import subprocess
 import sys
+import time
+from urllib.parse import urlsplit
 
 
 def cue_address():
@@ -24,13 +27,44 @@ def same_user(connection):
     return struct.unpack(layout, data)[1] == os.getuid()
 
 
+def catalog_status(url, timeout):
+    client = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+    conn = client(url.hostname, url.port, timeout=timeout)
+    try:
+        conn.request("GET", "/catalog", headers={"Cache-Control": "no-cache"})
+        return conn.getresponse().status
+    except (ConnectionRefusedError, ConnectionResetError, http.client.RemoteDisconnected):
+        return None
+    finally:
+        conn.close()
+
+
 def cue_operator():
+    url = urlsplit(os.environ.get("FORMA_SHOP_URL", ""))
+    if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
+            or url.path not in ("", "/") or url.query or url.fragment):
+        return 2
+    if catalog_status(url, 2) != 200:
+        return 1
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.connect(cue_address())
         if not same_user(connection):
             return 1
-        result = connection.recv(1)
-        return result[0] if result else 1
+        connection.sendall(b"S")
+        deadline = time.monotonic() + 120
+        watching = True
+        while time.monotonic() < deadline:
+            if watching and select.select([connection], [], [], 0)[0]:
+                if connection.recv(1) != b"0":
+                    return 1
+                watching = False
+            try:
+                if catalog_status(url, 4) is None:
+                    return 0
+            except TimeoutError:
+                pass  # Медленный ответ сам по себе не доказывает остановку магазина.
+            time.sleep(0.5)
+    return 1
 
 
 def run_ssh(host, command):
@@ -42,26 +76,30 @@ def operator_session(host, command):
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         listener.bind(cue_address())
         listener.listen(1)
-        print(f"Готов к одному показу. Сервер: {host}, контейнер: direct. Ожидаю команду зрительского окна.", flush=True)
-        while True:
+        listener.settimeout(120)
+        print(f"Подготовлено на 2 минуты: остановить direct на {host}, затем открыть штатное удаление Docker.", flush=True)
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            listener.settimeout(max(0.01, deadline - time.monotonic()))
             viewer, _ = listener.accept()
-            if same_user(viewer):
-                break
+            try:
+                viewer.settimeout(min(2, max(0.01, deadline - time.monotonic())))
+                if same_user(viewer) and viewer.recv(1) == b"S":
+                    break
+            except OSError:
+                pass
             viewer.close()
-    with viewer:
-        answer = input(f"Поступил запрос показа. Удалить direct на {host}? Введите direct: ")
-        if select.select([viewer], [], [], 0)[0]:
-            print("Зрительское окно закрыло запрос.", flush=True)
-            return 1
-        if answer.strip() == "direct":
-            result = run_ssh(host, command)
-            print(f"Код завершения SSH: {result}", flush=True)
         else:
-            result = 1
-            print("Удаление отменено.", flush=True)
-        status = 128 - result if result < 0 else result
-        viewer.sendall(bytes([status]))
-        return status
+            return 1
+    with viewer:
+        print("Получен сигнал показа. Запускаю Docker Compose.", flush=True)
+        result = run_ssh(host, command)
+        try:
+            viewer.sendall(b"0" if result == 0 else b"1")
+        except OSError:
+            pass  # После остановки магазина зрительское окно уже вернулось в оболочку.
+        print(f"Код завершения SSH: {result}", flush=True)
+        return result
 
 
 def main():
@@ -74,7 +112,7 @@ def main():
     if args.action == "cue":
         try:
             return cue_operator()
-        except OSError:
+        except (OSError, ValueError, http.client.HTTPException):
             return 1
 
     host = os.environ.get("FORMA_ADMIN_SSH", "")
