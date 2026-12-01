@@ -28,9 +28,16 @@ def main():
         print(PUBLIC_FILES)
         return 0
     if os.environ.get("FORMA_ROUTE") not in (None, "", "direct"):
-        parser.error("Текущий профиль не предназначен для удаления прямой витрины.")
-    print("Управление стендом по SSH: удаление контейнера direct.", flush=True)
-    return subprocess.run([sys.executable, str(SCRIPTS / "direct-container.py"), "remove"]).returncode
+        return 2
+    try:
+        return subprocess.run(
+            [sys.executable, str(SCRIPTS / "direct-container.py"), "cue"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ).returncode
+    except KeyboardInterrupt:
+        return 130
+    except OSError:
+        return 1
 
 
 if __name__ == "__main__":
