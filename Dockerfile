@@ -12,10 +12,15 @@ COPY docker/server.conf /etc/apache2/conf-enabled/zz-forma-server.conf
 COPY docker/storefront.ini /usr/local/etc/php/conf.d/zz-forma.ini
 COPY docker/forma-apache /usr/local/bin/forma-apache
 
-# www-data должен владеть DocumentRoot: эксплойт выполняется от имени
-# пользователя Apache и пишет веб-шелл в веб-корень. Без этой строки
-# php2shell сообщает "webroot read-only" и уходит в запасной вариант.
-RUN chmod 0755 /usr/local/bin/forma-apache \
+# Как в лабораторном стенде php2shell (docker/Dockerfile): главным php.ini
+# становится штатный php.ini-production. Профиль эксплойта откалиброван
+# именно на этой конфигурации. Без главного ini PHP работает на встроенных
+# умолчаниях (output_buffering=Off, variables_order=EGPCS и другие), и
+# layout кучи при разборе multipart не совпадает с калибровкой профиля:
+# A1 не оставляет «висячий» указатель сессии, и B1 сообщает
+# "no heap pointers in leak window".
+RUN cp /usr/local/etc/php/php.ini-production /usr/local/etc/php/php.ini \
+    && chmod 0755 /usr/local/bin/forma-apache \
     && chown -R www-data:www-data /var/www/html \
     && chmod 0755 /var/www/html \
     && install -d -m 0700 -o www-data -g www-data /var/lib/forma-dnya \

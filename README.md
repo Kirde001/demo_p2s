@@ -13,11 +13,12 @@
 | Путь | Назначение |
 | --- | --- |
 | `site/` | Магазин: каталог, карточки, корзина, оформление, SQLite |
-| `site/public/health.php` | Лёгкая точка для recon и цепочки эксплойта |
-| `docker/storefront.ini` | Конфигурация PHP, выровненная под лабораторный стенд php2shell |
+| `site/public/health.php` | Лёгкая точка для recon и цепочки эксплойта, как `index.php` лаборатории |
+| `docker/storefront.ini` | Четыре настройки поверх `php.ini-production` — как `docker/php.ini` из php2shell |
 | `docker/storefront.conf` | Apache, `DocumentRoot /var/www/html` |
 | `docker/server.conf` | Один worker prefork, `KeepAlive Off` |
 | `scripts/p2s-demo.sh` | Команды показа: check, recon, shell, interactive, reverse |
+| `scripts/p2s-verify.sh` | Проверяет, что контейнер собран с лабораторной конфигурацией PHP |
 | `scripts/setup-p2s.sh` | Клонирует php2shell в `vendor/php2shell` |
 | `scripts/extract-offsets.sh` | Извлекает смещения из образа, если не подошёл профиль |
 | `scripts/direct-container.py`, `kali-show.py`, `show-stage.py` | Сценарий отказа и проверки WAF (как в прежней сборке) |
@@ -31,6 +32,8 @@
 | Что | Было | Стало | Зачем |
 | --- | --- | --- | --- |
 | `session.upload_progress.enabled` | `0` | `On` | Включает уязвимый путь `session.upload_progress` |
+| Главный `php.ini` | не было — встроенные умолчания | `php.ini-production` | Профиль эксплойта откалиброван на stock `php.ini-production`; встроенные умолчания (`output_buffering=Off`, `variables_order=EGPCS`) смещают layout кучи |
+| `post_max_size`, `upload_max_filesize` | `256M`, `256M` | `8M`, `2M` из `php.ini-production` | Точное совпадение с конфигурацией калибровки |
 | `memory_limit` | `8M` | `128M` | OOM-стадии калибруются под 128M, как в `php.ini-production` |
 | `session.use_strict_mode` | `1` | `0` | Эксплойт использует нестрогие ID сессии, как в лаборатории |
 | DocumentRoot | `/srv/forma/public`, владелец `root` | `/var/www/html`, владелец `www-data` | Штатный `--mode webshell` пишет `.p2s.php` в `/var/www/html` |
@@ -44,7 +47,14 @@
 
 ```sh
 docker compose up -d --build --wait
+scripts/p2s-verify.sh
 ```
+
+`p2s-verify.sh` сверяет PHP внутри контейнера с лабораторной конфигурацией
+php2shell: главный `php.ini-production`, `session.upload_progress.enabled=On`,
+`memory_limit=128M`, `post_max_size=8M`. Это обязательный шаг перед показом:
+эксплойт откалиброван именно на этой конфигурации, и расхождение в ней
+ломает стадию B1.
 
 Проверка:
 
@@ -110,8 +120,10 @@ scripts/p2s-demo.sh interactive
 Что показывает каждый шаг:
 
 1. **check** — магазин отвечает: `health: OK`, каталог отдаёт `200`.
-2. **recon** — версия `PHP/8.4.26`, `UploadProg: ACTIVE`, `Vulnerable: YES`,
-   риск 8/10. Это удобный кадр для зрителя: цель видна до запуска эксплойта.
+2. **recon** — версия `PHP/8.4.26`, `Vulnerable: YES`, риск 8/10. Строка
+   `UploadProg` может показать `inactive or hidden` — это не ошибка: зонд
+   recon не всегда распознаёт включённый upload progress. Состояние настройки
+   проверяет `scripts/p2s-verify.sh`, а работу цепочки — шаг `shell id`.
 3. **shell id** — эксплойт выполняет цепочку A1 → B1 → A2 → B2, кладёт
    веб-шелл `/.p2s.php`, выполняет команду и удаляет за собой. В выводе:
    `uid=33(www-data) gid=33(www-data) groups=33(www-data)`.
@@ -155,6 +167,62 @@ FORMA_SHOP_URL=http://test.com scripts/p2s-demo.sh shell id
 демонстрации: покажите событие и объясните, какой сигнатуры не хватило.
 Для контрольной метки `DEMO-CHECK` и ложного срабатывания по промокоду
 остались сценарии `scripts/kali-show.py` и `site/demo/scene-6/Сцена 6.md`.
+
+## Если эксплойт не срабатывает
+
+Типичный отказ: A1 стабильно возвращает HTTP 500, а каждая попытка B1
+заканчивается `leak failed: no heap pointers in leak window`. Это значит, что
+сессия во время multipart-разбора создаётся (в ответе B1 есть `Set-Cookie`),
+но A1 не оставляет «висячий» указатель в ожидаемом месте — layout кучи
+контейнера не совпадает с калибровкой профиля.
+
+1. Сверьте конфигурацию контейнера:
+
+   ```sh
+   scripts/p2s-verify.sh
+   ```
+
+   Все строки должны быть `OK`. Если нет — образ собран из старых файлов.
+   Замените файлы проекта на актуальные и пересоберите:
+
+   ```sh
+   docker compose build --no-cache direct
+   docker compose up -d --wait
+   docker compose restart direct protected
+   ```
+
+2. Проверьте эксплойт на штатной лаборатории php2shell — она изолирует
+   проблему инструментальной части от конфигурации витрины:
+
+   ```sh
+   docker compose -f vendor/php2shell/docker/docker-compose.yml up -d
+   python3 vendor/php2shell/exploit.py \
+     -t http://127.0.0.1:18110/index.php --cmd id --mode webshell
+   docker compose -f vendor/php2shell/docker/docker-compose.yml stop
+   ```
+
+   Лаборатория собрана из того же образа `php:8.4.26-apache` с теми же
+   настройками. Если она работает, а витрина нет — расхождение в конфигурации
+   образа; если не работает и лаборатория — эксплойт не воспроизводится в
+   этой среде (профили в репозитории php2shell помечены как неперепроверенные).
+
+3. После неудачных прогонов перезапустите витрину: повреждённый worker
+   меняет поведение цепочки.
+
+   ```sh
+   docker compose restart direct
+   ```
+
+4. Дополнительно можно посмотреть, как эксплойт оценивает лимит памяти
+   цели, без эксплуатации:
+
+   ```sh
+   python3 vendor/php2shell/exploit.py \
+     -t http://127.0.0.1:8081/health.php --calibrate-only
+   ```
+
+   Ожидаемая оценка — `128M`. Другое значение означает, что контейнер
+   работает не на той конфигурации.
 
 ## Очистка
 
