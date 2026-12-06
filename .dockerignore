@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!docker/
+!docker/**
+!site/
+!site/app/
+!site/app/**
+!site/public/
+!site/public/**

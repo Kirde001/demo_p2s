@@ -1,0 +1,13 @@
+*.sh text eol=lf
+scripts/show/kali.env.example text eol=lf
+*.py text eol=lf
+docker/forma-apache text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf
+*.ini text eol=lf
+*.yaml text eol=lf
+*.upl text eol=lf
+*.jpg binary
+*.woff2 binary
+# Keep the original SIL license files as distributed with the fonts.
+site/public/fonts/*-OFL.txt -whitespace
