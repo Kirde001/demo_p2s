@@ -2,8 +2,6 @@
 set -u
 command -v curl >/dev/null || { echo 'curl is required' >&2; exit 1; }
 url=https://forma.usergate/
-args=()
-if [[ -n ${1:-} ]]; then args+=(--resolve "forma.usergate:443:$1"); fi
 log=${LOG_FILE:-monitor-forma.log}
 exec 3>>"$log" || exit 1
 emit() {
@@ -12,12 +10,12 @@ emit() {
     printf '%s\n' "$line" >&3 || exit 1
 }
 trap 'exit 0' INT TERM
-emit "START $url VIP=${1:-DNS}"
+emit "START $url"
 failures=0
 while :; do
     start=$(date +%s%3N)
-    result=$(curl -q --noproxy '*' -sS --max-time 2 -o /dev/null \
-        -w '%{http_code} IP=%{remote_ip} time=%{time_total}s' "${args[@]}" "$url" 2>&1)
+    result=$(curl -q -k --noproxy '*' -sS --max-time 2 -o /dev/null \
+        -w '%{http_code} IP=%{remote_ip} time=%{time_total}s' "$url" 2>&1)
     rc=$?
     end=$(date +%s%3N)
     if (( rc == 0 )) && [[ $result == [23][0-9][0-9]* ]]; then
